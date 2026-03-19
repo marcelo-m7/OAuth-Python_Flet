@@ -1,44 +1,37 @@
-import os
+from __future__ import annotations
 
 import flet as ft
 
-from config import load_env_file
-from auth import AuthManager
-from todo import TodoApp
+from config import ConfigError, get_config
+from repositories import Database, TaskRepository, UserRepository
+from services import AuthService, TaskService
+from ui import MonynhaTodoApp
+
 
 def main(page: ft.Page):
-    # Carrega as variáveis de ambiente
-    load_env_file()
+    try:
+        config = get_config()
+        database = Database(config)
+        database.initialize()
+        auth_service = AuthService(UserRepository(database), config)
+        task_service = TaskService(TaskRepository(database))
+    except ConfigError as exc:
+        page.add(ft.Text(f"Erro de configuração: {exc}", color=ft.Colors.RED))
+        return
+    except Exception as exc:  # pragma: no cover
+        page.add(ft.Text(f"Falha ao iniciar a aplicação: {exc}", color=ft.Colors.RED))
+        return
 
-    # Configurações da página
-    page.title = "ToDo App"
-    page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
-    page.scroll = ft.ScrollMode.ADAPTIVE
+    app = MonynhaTodoApp(page, auth_service, task_service, config)
+    app.bootstrap()
 
-    # Inicializa o gerenciador de autenticação
-    auth_manager = AuthManager(page)
 
-    # Função para iniciar o aplicativo ToDo após o login
-    def start_todo_app():
-        page.clean()  # Limpa a página atual
-        todo_app = TodoApp(page)  # Inicializa o aplicativo ToDo
-        page.add(todo_app)  # Adiciona o ToDoApp à página
-        page.update()  # Atualiza a página
-        todo_app.new_task.focus()  # Foca no campo de nova tarefa
-
-    # Callback para o evento de login
-    def on_login(e: ft.LoginEvent):
-        if not e.error:
-            auth_manager.toggle_login_buttons()  # Atualiza os botões de login/logout
-            start_todo_app()  # Inicia o aplicativo ToDo
-
-    # Configura o callback de login
-    page.on_login = on_login
-
-    # Adiciona os botões de login e logout à página
-    page.add(auth_manager.login_button, auth_manager.logout_button)
-
-# Inicia o aplicativo Flet
-port = int(os.getenv("PORT", "8080"))
-host = os.getenv("BIND_HOST", os.getenv("SERVER_HOST", "0.0.0.0"))
-ft.app(main, port=port, view=ft.AppView.WEB_BROWSER, host=host, assets_dir="assets")
+if __name__ == "__main__":
+    app_config = get_config()
+    ft.app(
+        target=main,
+        port=app_config.app_port,
+        host=app_config.app_host,
+        view=ft.AppView.WEB_BROWSER,
+        assets_dir="assets",
+    )
