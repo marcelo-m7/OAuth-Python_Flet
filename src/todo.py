@@ -1,7 +1,9 @@
 import flet as ft
 import json
-import os
 from cryptography.fernet import Fernet
+
+from src.user_store import AppUser
+
 
 class Task(ft.Column):
     def __init__(self, task_name, task_status_change, task_delete):
@@ -62,7 +64,7 @@ class Task(ft.Column):
                 ),
             ],
         )
-   
+
     def _edit_view(self):
         return ft.Row(
             visible=False,
@@ -79,10 +81,15 @@ class Task(ft.Column):
             ],
         )
 
+
 class TodoApp(ft.Column):
-    def __init__(self, page):
+    def __init__(self, page, user: AppUser, fernet_key: str, on_logout):
         super().__init__()
         self.page = page
+        self.user = user
+        self.fernet = Fernet(fernet_key)
+        self.storage_key = user.task_storage_key
+        self.on_logout = on_logout
         self.new_task = ft.TextField(
             hint_text="What needs to be done?", on_submit=self.add_clicked, expand=True
         )
@@ -96,7 +103,6 @@ class TodoApp(ft.Column):
         self.items_left = ft.Text("0 items left")
         self.controls = self._controls()
         self.load_tasks()
-
 
     def add_clicked(self, e):
         if self.new_task.value.strip():
@@ -123,61 +129,60 @@ class TodoApp(ft.Column):
         for task in self.tasks.controls[:]:
             if task.completed:
                 self.task_delete(task)
-        self.save_tasks() 
-        
+        self.save_tasks()
+
     def before_update(self):
         status = self.filter.tabs[self.filter.selected_index].text
         count = 0
         for task in self.tasks.controls:
             task.visible = (
                 status == "all"
-                or (status == "active" and task.completed == False)
+                or (status == "active" and task.completed is False)
                 or (status == "completed" and task.completed)
             )
             if not task.completed:
                 count += 1
         self.items_left.value = f"{count} active item(s) left"
 
-    def load_encryption_key(self):
-        key = os.getenv("FERNET_KEY")
-        if not key:
-            key = Fernet.generate_key().decode()
-            os.environ["FERNET_KEY"] = key
-        return key
-
     def save_tasks(self):
         tasks_data = [{"name": task.task_name, "completed": task.completed} for task in self.tasks.controls]
         tasks_data_json = json.dumps(tasks_data).encode()
-        tasks_data_encrypted = Fernet(self.load_encryption_key()).encrypt(tasks_data_json)
-        self.page.client_storage.set("tasks", tasks_data_encrypted.decode())
+        tasks_data_encrypted = self.fernet.encrypt(tasks_data_json)
+        self.page.client_storage.set(self.storage_key, tasks_data_encrypted.decode())
 
     def load_tasks(self):
-        tasks_data_encrypted = self.page.client_storage.get("tasks")
+        tasks_data_encrypted = self.page.client_storage.get(self.storage_key)
         if tasks_data_encrypted:
             try:
-                tasks_data_json = Fernet(self.load_encryption_key()).decrypt(tasks_data_encrypted.encode())
+                tasks_data_json = self.fernet.decrypt(tasks_data_encrypted.encode())
                 tasks_data = json.loads(tasks_data_json.decode())
                 for task_data in tasks_data:
                     task = Task(task_data["name"], self.task_status_change, self.task_delete)
                     task.completed = task_data["completed"]
                     task.display_task.value = task_data["completed"]
                     self.tasks.controls.append(task)
-            except Exception as e:
-                print("Error decrypting tasks:", e)
-                self.page.client_storage.remove("tasks")
+            except Exception:
+                self.page.client_storage.remove(self.storage_key)
 
     def _controls(self):
         return [
             ft.Row(
-                [ft.Text(value="Todos", theme_style=ft.TextThemeStyle.HEADLINE_MEDIUM)],
-                alignment=ft.MainAxisAlignment.CENTER,
+                controls=[
+                    ft.Column(
+                        controls=[
+                            ft.Text(value="Todos", theme_style=ft.TextThemeStyle.HEADLINE_MEDIUM),
+                            ft.Text(value=f"Signed in as @{self.user.login}"),
+                        ],
+                        spacing=4,
+                    ),
+                    ft.OutlinedButton(text="Logout", icon=ft.Icons.LOGOUT, on_click=self.on_logout),
+                ],
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             ),
             ft.Row(
                 controls=[
                     self.new_task,
-                    ft.FloatingActionButton(
-                        icon=ft.Icons.ADD, on_click=self.add_clicked
-                    ),
+                    ft.FloatingActionButton(icon=ft.Icons.ADD, on_click=self.add_clicked),
                 ],
             ),
             ft.Column(
@@ -190,12 +195,9 @@ class TodoApp(ft.Column):
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
                             self.items_left,
-                            ft.OutlinedButton(
-                                text="Clear completed", on_click=self.clear_clicked
-                            ),
+                            ft.OutlinedButton(text="Clear completed", on_click=self.clear_clicked),
                         ],
                     ),
                 ],
             ),
         ]
-    
