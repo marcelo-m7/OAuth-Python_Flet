@@ -2,26 +2,24 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    APP_HOST=0.0.0.0 \
-    APP_PORT=8080 \
-    DB_BACKEND=sqlite \
-    SQLITE_PATH=/data/todo.db
+    PORT=8080 \
+    HOST=0.0.0.0
 
 WORKDIR /app
 
+# Install system dependencies needed for building Python packages like cryptography
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config \
+    && apt-get install -y --no-install-recommends build-essential libssl-dev libffi-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# Install Python dependencies
 COPY pyproject.toml ./
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir flet==0.27.4 python-dotenv==1.0.1 bcrypt==4.2.1 mysql-connector-python==9.2.0
+    && pip install --no-cache-dir flet==0.27.1 python-dotenv==1.0.1 cryptography==42.0.8
 
+# Copy application source
 COPY src ./src
-COPY .env.example ./.env.example
-RUN mkdir -p /data
 
 EXPOSE 8080
-VOLUME ["/data"]
 
 CMD ["python", "src/main.py"]
