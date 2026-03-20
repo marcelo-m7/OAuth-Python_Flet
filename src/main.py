@@ -1,44 +1,54 @@
-import os
-
 import flet as ft
 
-from config import load_env_file
-from auth import AuthManager
-from todo import TodoApp
+from src.auth import AuthController
+from src.config import get_runtime_config, load_env_file
+from src.todo import TodoApp
+from src.user_store import UserStore
+
+
+load_env_file()
+RUNTIME_CONFIG = get_runtime_config()
+
 
 def main(page: ft.Page):
-    # Carrega as variáveis de ambiente
-    load_env_file()
-
-    # Configurações da página
     page.title = "ToDo App"
     page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
     page.scroll = ft.ScrollMode.ADAPTIVE
+    page.theme_mode = ft.ThemeMode.SYSTEM
+    user_store = UserStore(page)
 
-    # Inicializa o gerenciador de autenticação
-    auth_manager = AuthManager(page)
+    def render_login_view(message: str | None = None):
+        page.clean()
+        auth_controller = AuthController(page, RUNTIME_CONFIG, on_authenticated=render_todo_view)
+        if message:
+            auth_controller.status_text.value = message
+        page.on_login = auth_controller.handle_login
+        page.add(auth_controller)
+        page.update()
 
-    # Função para iniciar o aplicativo ToDo após o login
-    def start_todo_app():
-        page.clean()  # Limpa a página atual
-        todo_app = TodoApp(page)  # Inicializa o aplicativo ToDo
-        page.add(todo_app)  # Adiciona o ToDoApp à página
-        page.update()  # Atualiza a página
-        todo_app.new_task.focus()  # Foca no campo de nova tarefa
+    def render_todo_view(user):
+        page.clean()
+        todo_app = TodoApp(page, user=user, fernet_key=RUNTIME_CONFIG.fernet_key, on_logout=handle_logout)
+        page.add(todo_app)
+        page.update()
+        todo_app.new_task.focus()
 
-    # Callback para o evento de login
-    def on_login(e: ft.LoginEvent):
-        if not e.error:
-            auth_manager.toggle_login_buttons()  # Atualiza os botões de login/logout
-            start_todo_app()  # Inicia o aplicativo ToDo
+    def handle_logout(_):
+        user_store.clear_active_user()
+        page.logout()
+        render_login_view("You have been signed out.")
 
-    # Configura o callback de login
-    page.on_login = on_login
+    existing_user = user_store.get_active_user()
+    if existing_user:
+        render_todo_view(existing_user)
+    else:
+        render_login_view()
 
-    # Adiciona os botões de login e logout à página
-    page.add(auth_manager.login_button, auth_manager.logout_button)
 
-# Inicia o aplicativo Flet
-port = int(os.getenv("PORT", "8080"))
-host = os.getenv("BIND_HOST", os.getenv("SERVER_HOST", "0.0.0.0"))
-ft.app(main, port=port, view=ft.AppView.WEB_BROWSER, host=host, assets_dir="assets")
+ft.app(
+    main,
+    port=RUNTIME_CONFIG.port,
+    view=ft.AppView.WEB_BROWSER,
+    host=RUNTIME_CONFIG.host,
+    assets_dir="assets",
+)

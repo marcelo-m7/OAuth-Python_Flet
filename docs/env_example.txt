@@ -1,3 +1,8 @@
-FERNET_KEY="trWs7VUspYowdjp22RFDLgN7QULc4nS5t_c3hDyDU="
-GITHUB_CLIENT_ID="O6g23liQ22jAWA96vRldC"
-GITHUB_CLIENT_SECRET="dc95f38f6198902a6b57272db0f553fefc07acdb"
+GITHUB_CLIENT_ID=your_github_oauth_client_id
+GITHUB_CLIENT_SECRET=your_github_oauth_client_secret
+GITHUB_REDIRECT_URI=http://localhost:8080/oauth_callback
+APP_BASE_URL=http://localhost:8080
+HOST=localhost
+PORT=8080
+BIND_HOST=0.0.0.0
+FERNET_KEY=
