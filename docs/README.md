@@ -20,11 +20,12 @@ pip install -r docs/requirements.txt
 
 ### 1. Criar o arquivo `.env`
 
-Crie um arquivo `.env` dentro da pasta `src/` com as seguintes variáveis:
+Crie um arquivo `.env` na raiz do projeto (ou, por compatibilidade, em `src/.env`) com as seguintes variáveis:
 
 ```plaintext
 GITHUB_CLIENT_ID="seu_client_id_aqui"
 GITHUB_CLIENT_SECRET="seu_client_secret_aqui"
+GITHUB_REDIRECT_URI="http://localhost:8080/oauth_callback"
 FERNET_KEY=""  # Opcional (será gerado automaticamente se não existir)
 ```
 
@@ -49,3 +50,13 @@ python src/main.py
 ```
 
 A aplicação estará disponível no navegador na URL correspondente à configuração do host e porta definidos no arquivo `src/main.py`.
+
+
+## GitHub OAuth configuration
+
+1. Copy `.env.example` to `.env`.
+2. Fill in `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GITHUB_REDIRECT_URI`.
+3. In your GitHub OAuth App settings, register the exact callback URL from `GITHUB_REDIRECT_URI`.
+4. Start the app and use the **Login with GitHub** button.
+
+Security note: never commit real GitHub OAuth credentials into the repository.

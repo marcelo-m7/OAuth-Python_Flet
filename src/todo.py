@@ -80,9 +80,10 @@ class Task(ft.Column):
         )
 
 class TodoApp(ft.Column):
-    def __init__(self, page):
+    def __init__(self, page, storage_namespace="default"):
         super().__init__()
         self.page = page
+        self.storage_namespace = storage_namespace
         self.new_task = ft.TextField(
             hint_text="What needs to be done?", on_submit=self.add_clicked, expand=True
         )
@@ -145,14 +146,17 @@ class TodoApp(ft.Column):
             os.environ["FERNET_KEY"] = key
         return key
 
+    def _storage_key(self):
+        return f"tasks:{self.storage_namespace}"
+
     def save_tasks(self):
         tasks_data = [{"name": task.task_name, "completed": task.completed} for task in self.tasks.controls]
         tasks_data_json = json.dumps(tasks_data).encode()
         tasks_data_encrypted = Fernet(self.load_encryption_key()).encrypt(tasks_data_json)
-        self.page.client_storage.set("tasks", tasks_data_encrypted.decode())
+        self.page.client_storage.set(self._storage_key(), tasks_data_encrypted.decode())
 
     def load_tasks(self):
-        tasks_data_encrypted = self.page.client_storage.get("tasks")
+        tasks_data_encrypted = self.page.client_storage.get(self._storage_key())
         if tasks_data_encrypted:
             try:
                 tasks_data_json = Fernet(self.load_encryption_key()).decrypt(tasks_data_encrypted.encode())
@@ -162,9 +166,8 @@ class TodoApp(ft.Column):
                     task.completed = task_data["completed"]
                     task.display_task.value = task_data["completed"]
                     self.tasks.controls.append(task)
-            except Exception as e:
-                print("Error decrypting tasks:", e)
-                self.page.client_storage.remove("tasks")
+            except Exception:
+                self.page.client_storage.remove(self._storage_key())
 
     def _controls(self):
         return [
